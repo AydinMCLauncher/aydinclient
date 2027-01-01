@@ -21,6 +21,12 @@ Modified by AydinMC, 2.01.2027:
 - [FerriteCore](https://modrinth.com), by malte0811, MIT
 - [ImmediatelyFast](https://modrinth.com), by RaphiMC, LGPL-3.0-or-later
 - [Entity Culling](https://modrinth.com), by tr7zw, tr7zw Protective License
+- [Fabric API](https://modrinth.com/mod/fabric-api), by modmuss50, Apache-2.0
+- [Zoomify](https://modrinth.com/mod/zoomify), by isxander, LGPL-3.0-only
+- [Text Placeholder API](https://modrinth.com/mod/placeholder-api), by Patbox, LGPL-3.0-only
+- [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin), by modmuss50, Apache-2.0
+- [YetAnotherConfigLib (YACL)](https://modrinth.com/mod/yacl), by isxander, LGPL-3.0-or-later
+
 
 ## Source code
 This repository contains the source code for the released APK.

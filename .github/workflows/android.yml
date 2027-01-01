@@ -1,0 +1,483 @@
+name: AydinClient Android APK
+
+# Builds an unofficial modified version of ZalithLauncher2 (GPL-3.0):
+# https://github.com/ZalithLauncher/ZalithLauncher2
+# This file holds every change made to the original source.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      OAUTH_CLIENT_ID: 103a753c-97a3-4487-8448-8ed7111d4184
+    steps:
+      - name: Get the ZalithLauncher2 source
+        uses: actions/checkout@v6
+        with:
+          repository: ZalithLauncher/ZalithLauncher2
+          ref: 92f96b765baa28ca250fcc75bebbadf377cb5d14
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Rebrand to AydinClient
+        run: |
+          pip install pillow
+          curl -fsSL https://web.aydinmc.xyz/logo.png -o /tmp/logo.png
+          cat > /tmp/brand.py <<'PY'
+          import glob, os, re
+          from PIL import Image
+
+          def edit(path, old, new, count=1):
+              text = open(path, encoding='utf-8').read()
+              assert old in text, (path, old)
+              open(path, 'w', encoding='utf-8').write(text.replace(old, new, count))
+
+          base = 'ZalithLauncher/'
+          props = base + 'gradle.properties'
+          text = open(props, encoding='utf-8').read()
+          for key, value in {
+              'launcher_name': 'AydinClient',
+              'launcher_app_name': 'Ayd\\u0131nClient',
+              'launcher_short_name': 'AydinClient',
+              'url_home': 'https://web.aydinmc.xyz',
+          }.items():
+              text = re.sub('(?m)^' + key + '=.*$', lambda m: key + '=' + value, text)
+          open(props, 'w', encoding='utf-8').write(text)
+
+          gradle = base + 'build.gradle.kts'
+          edit(gradle, 'applicationId = zalithPackageName', 'applicationId = "xyz.aydinmc.client.android"')
+          edit(gradle, 'applicationIdSuffix = ".v2"', '')
+          edit(gradle, 'signingConfig = signingConfigs.getByName("releaseBuild")', 'signingConfig = signingConfigs.getByName("debugBuild")')
+
+          # Required by the license: say clearly that this is a modified version
+          main = base + 'src/main/java/com/movtery/zalithlauncher/ui/screens/main/MainScreen.kt'
+          edit(main, '            TopBar(\n', '''            Text(
+                          text = "Unofficial Modified Version of Zalith Launcher 2",
+                          style = MaterialTheme.typography.labelSmall,
+                          textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                          modifier = Modifier.fillMaxWidth()
+                      )
+                      TopBar(
+          ''')
+
+          res = base + 'src/main/res/'
+          logo = Image.open('/tmp/logo.png').convert('RGBA')
+          def square(size, inner, background=(0, 0, 0, 0)):
+              image = Image.new('RGBA', (size, size), background)
+              art = logo.copy()
+              art.thumbnail((inner, inner), Image.NEAREST)
+              image.alpha_composite(art, ((size - art.width) // 2, (size - art.height) // 2))
+              return image
+
+          os.remove(res + 'drawable/ic_launcher_foreground.xml')
+          os.makedirs(res + 'drawable-nodpi', exist_ok=True)
+          square(432, 270).save(res + 'drawable-nodpi/ic_launcher_foreground.png')
+          square(192, 180).save(res + 'drawable/img_launcher.png')
+          for folder in glob.glob(res + 'mipmap-*dpi'):
+              for name in ('ic_launcher', 'ic_launcher_round'):
+                  if os.path.exists(folder + '/' + name + '.webp'):
+                      os.remove(folder + '/' + name + '.webp')
+                      square(192, 150, (23, 13, 13, 255)).save(folder + '/' + name + '.png')
+          for name in ('ic_launcher', 'ic_launcher_round'):
+              path = res + 'mipmap-anydpi-v26/' + name + '.xml'
+              text = open(path, encoding='utf-8').read()
+              open(path, 'w', encoding='utf-8').write(re.sub(r'\s*<monochrome[^>]*/>', '', text))
+          edit(res + 'values/ic_launcher_background.xml', '#FFE08F', '#170D0D')
+          PY
+          python3 /tmp/brand.py
+
+      - name: Add news, banner and colors
+        run: |
+          mkdir -p ZalithLauncher/src/main/res/drawable-nodpi
+          curl -fsSL https://web.aydinmc.xyz/server-bg.webp -o ZalithLauncher/src/main/res/drawable-nodpi/aydin_hero.webp
+          cat > ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/home/AydinHome.kt <<'KT'
+          package com.movtery.zalithlauncher.ui.screens.content.home
+
+          import androidx.compose.foundation.Image
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.layout.Arrangement
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.Text
+          import androidx.compose.material3.TextButton
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableIntStateOf
+          import androidx.compose.runtime.produceState
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.layout.ContentScale
+          import androidx.compose.ui.platform.LocalUriHandler
+          import androidx.compose.ui.res.painterResource
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import coil3.compose.AsyncImage
+          import com.movtery.zalithlauncher.R
+          import com.movtery.zalithlauncher.path.GLOBAL_CLIENT
+          import com.movtery.zalithlauncher.ui.components.BackgroundCard
+          import com.movtery.zalithlauncher.utils.network.safeBodyAsText
+          import io.ktor.client.request.get
+          import java.text.SimpleDateFormat
+          import java.util.Date
+          import java.util.Locale
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.withContext
+          import org.json.JSONArray
+
+          private const val SITE = "https://web.aydinmc.xyz"
+
+          private data class AydinNewsItem(
+              val title: String,
+              val description: String,
+              val author: String,
+              val date: Long,
+              val image: String?
+          )
+
+          private suspend fun loadNews(): List<AydinNewsItem> = withContext(Dispatchers.IO) {
+              val array = JSONArray(GLOBAL_CLIENT.get("$SITE/news").safeBodyAsText())
+              List(array.length()) { index ->
+                  val item = array.getJSONObject(index)
+                  val image = if (item.isNull("image")) "" else item.optString("image")
+                  AydinNewsItem(
+                      title = item.optString("title"),
+                      description = item.optString("description"),
+                      author = item.optString("author"),
+                      date = item.optLong("date"),
+                      image = if (image.startsWith("/")) SITE + image else null
+                  )
+              }
+          }
+
+          @Composable
+          fun AydinHero() {
+              Box(
+                  modifier = Modifier
+                      .fillMaxWidth()
+                      .height(130.dp)
+              ) {
+                  Image(
+                      painter = painterResource(R.drawable.aydin_hero),
+                      contentDescription = null,
+                      contentScale = ContentScale.Crop,
+                      modifier = Modifier.matchParentSize()
+                  )
+                  Box(
+                      modifier = Modifier
+                          .matchParentSize()
+                          .background(Brush.horizontalGradient(listOf(Color(0xE0170D0D), Color(0x22170D0D))))
+                  )
+                  Text(
+                      text = "Ruhu olan SMP",
+                      color = Color.White,
+                      style = MaterialTheme.typography.headlineMedium,
+                      fontWeight = FontWeight.Black,
+                      modifier = Modifier
+                          .align(Alignment.BottomStart)
+                          .padding(16.dp)
+                  )
+              }
+          }
+
+          @Composable
+          fun AydinNews() {
+              val uriHandler = LocalUriHandler.current
+              var attempt by remember { mutableIntStateOf(0) }
+              val news by produceState<Result<List<AydinNewsItem>>?>(initialValue = null, attempt) {
+                  value = null
+                  value = runCatching { loadNews() }
+              }
+              val dateFormat = remember { SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("tr-TR")) }
+
+              Column(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                  Text(
+                      text = "Haberler",
+                      style = MaterialTheme.typography.titleLarge,
+                      fontWeight = FontWeight.Black
+                  )
+                  val result = news
+                  val items = result?.getOrNull()
+                  when {
+                      result == null -> Text("Haberler yükleniyor…")
+                      items == null -> TextButton(onClick = { attempt++ }) { Text("Haberler alınamadı. Tekrar dene") }
+                      items.isEmpty() -> Text("Henüz haber yok.")
+                      else -> items.take(10).forEach { item ->
+                          BackgroundCard(
+                              modifier = Modifier.fillMaxWidth(),
+                              shape = MaterialTheme.shapes.medium
+                          ) {
+                              Column {
+                                  item.image?.let { url ->
+                                      AsyncImage(
+                                          model = url,
+                                          contentDescription = null,
+                                          contentScale = ContentScale.Crop,
+                                          modifier = Modifier
+                                              .fillMaxWidth()
+                                              .height(160.dp)
+                                      )
+                                  }
+                                  Column(
+                                      modifier = Modifier.padding(14.dp),
+                                      verticalArrangement = Arrangement.spacedBy(6.dp)
+                                  ) {
+                                      Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                      Text(item.description, style = MaterialTheme.typography.bodyMedium)
+                                      Text(
+                                          text = item.author + ", " + dateFormat.format(Date(item.date)),
+                                          style = MaterialTheme.typography.labelSmall,
+                                          color = MaterialTheme.colorScheme.primary
+                                      )
+                                  }
+                              }
+                          }
+                      }
+                  }
+                  TextButton(onClick = { uriHandler.openUri("$SITE/haberler") }) { Text("Web sayfasını aç") }
+              }
+          }
+          KT
+          cat > ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/theme/AydinTheme.kt <<'KT'
+          package com.movtery.zalithlauncher.ui.theme
+
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material3.ColorScheme
+          import androidx.compose.material3.Shapes
+          import androidx.compose.material3.darkColorScheme
+          import androidx.compose.material3.lightColorScheme
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.unit.dp
+
+          private val aydinCrimson = darkColorScheme(
+              primary = Color(0xFFE04B4B),
+              onPrimary = Color(0xFF2B0808),
+              primaryContainer = Color(0xFFE04B4B),
+              onPrimaryContainer = Color(0xFF2B0808),
+              secondary = Color(0xFFE04B4B),
+              onSecondary = Color(0xFF2B0808),
+              secondaryContainer = Color(0xFF4C2727),
+              onSecondaryContainer = Color(0xFFFDF1EF),
+              tertiary = Color(0xFFE04B4B),
+              onTertiary = Color(0xFF2B0808),
+              background = Color(0xFF170D0D),
+              onBackground = Color(0xFFFDF1EF),
+              surface = Color(0xFF170D0D),
+              onSurface = Color(0xFFFDF1EF),
+              surfaceVariant = Color(0xFF2D1A1A),
+              onSurfaceVariant = Color(0xFFC6A5A2),
+              outline = Color(0xFF4C2727),
+              outlineVariant = Color(0xFF4C2727),
+              surfaceDim = Color(0xFF170D0D),
+              surfaceBright = Color(0xFF2D1A1A),
+              surfaceContainerLowest = Color(0xFF170D0D),
+              surfaceContainerLow = Color(0xFF221414),
+              surfaceContainer = Color(0xFF221414),
+              surfaceContainerHigh = Color(0xFF2D1A1A),
+              surfaceContainerHighest = Color(0xFF2D1A1A),
+          )
+
+          private val aydinDark = darkColorScheme(
+              primary = Color(0xFFE34FD0),
+              onPrimary = Color(0xFF2A0A24),
+              primaryContainer = Color(0xFFE34FD0),
+              onPrimaryContainer = Color(0xFF2A0A24),
+              secondary = Color(0xFFE34FD0),
+              onSecondary = Color(0xFF2A0A24),
+              secondaryContainer = Color(0xFF3A3234),
+              onSecondaryContainer = Color(0xFFF9F4F7),
+              tertiary = Color(0xFFE34FD0),
+              onTertiary = Color(0xFF2A0A24),
+              background = Color(0xFF12100F),
+              onBackground = Color(0xFFF9F4F7),
+              surface = Color(0xFF12100F),
+              onSurface = Color(0xFFF9F4F7),
+              surfaceVariant = Color(0xFF252120),
+              onSurfaceVariant = Color(0xFFADA2A8),
+              outline = Color(0xFF3A3234),
+              outlineVariant = Color(0xFF3A3234),
+              surfaceDim = Color(0xFF12100F),
+              surfaceBright = Color(0xFF252120),
+              surfaceContainerLowest = Color(0xFF12100F),
+              surfaceContainerLow = Color(0xFF1C1A19),
+              surfaceContainer = Color(0xFF1C1A19),
+              surfaceContainerHigh = Color(0xFF252120),
+              surfaceContainerHighest = Color(0xFF252120),
+          )
+
+          private val aydinRoyal = darkColorScheme(
+              primary = Color(0xFF9D5CF5),
+              onPrimary = Color(0xFF170A2E),
+              primaryContainer = Color(0xFF9D5CF5),
+              onPrimaryContainer = Color(0xFF170A2E),
+              secondary = Color(0xFF9D5CF5),
+              onSecondary = Color(0xFF170A2E),
+              secondaryContainer = Color(0xFF3A2C5C),
+              onSecondaryContainer = Color(0xFFF3EEFF),
+              tertiary = Color(0xFF9D5CF5),
+              onTertiary = Color(0xFF170A2E),
+              background = Color(0xFF120E1F),
+              onBackground = Color(0xFFF3EEFF),
+              surface = Color(0xFF120E1F),
+              onSurface = Color(0xFFF3EEFF),
+              surfaceVariant = Color(0xFF241B3D),
+              onSurfaceVariant = Color(0xFFA99BC4),
+              outline = Color(0xFF3A2C5C),
+              outlineVariant = Color(0xFF3A2C5C),
+              surfaceDim = Color(0xFF120E1F),
+              surfaceBright = Color(0xFF241B3D),
+              surfaceContainerLowest = Color(0xFF120E1F),
+              surfaceContainerLow = Color(0xFF1B1530),
+              surfaceContainer = Color(0xFF1B1530),
+              surfaceContainerHigh = Color(0xFF241B3D),
+              surfaceContainerHighest = Color(0xFF241B3D),
+          )
+
+          private val aydinLight = lightColorScheme(
+              primary = Color(0xFFB02A9E),
+              onPrimary = Color(0xFFFFF6FD),
+              primaryContainer = Color(0xFFB02A9E),
+              onPrimaryContainer = Color(0xFFFFF6FD),
+              secondary = Color(0xFFB02A9E),
+              onSecondary = Color(0xFFFFF6FD),
+              secondaryContainer = Color(0xFFE0D2DB),
+              onSecondaryContainer = Color(0xFF231B20),
+              tertiary = Color(0xFFB02A9E),
+              onTertiary = Color(0xFFFFF6FD),
+              background = Color(0xFFF6F2F4),
+              onBackground = Color(0xFF231B20),
+              surface = Color(0xFFF6F2F4),
+              onSurface = Color(0xFF231B20),
+              surfaceVariant = Color(0xFFF4ECF1),
+              onSurfaceVariant = Color(0xFF756670),
+              outline = Color(0xFFE0D2DB),
+              outlineVariant = Color(0xFFE0D2DB),
+              surfaceDim = Color(0xFFF6F2F4),
+              surfaceBright = Color(0xFFF4ECF1),
+              surfaceContainerLowest = Color(0xFFF6F2F4),
+              surfaceContainerLow = Color(0xFFFFFDFE),
+              surfaceContainer = Color(0xFFFFFDFE),
+              surfaceContainerHigh = Color(0xFFF4ECF1),
+              surfaceContainerHighest = Color(0xFFF4ECF1),
+          )
+
+          /** Colors from the Windows AydınClient. Returns null for the other color options. */
+          fun aydinScheme(type: ColorThemeType): ColorScheme? = when (type) {
+              ColorThemeType.EMBERMIRE -> aydinCrimson
+              ColorThemeType.VELVET_ROSE -> aydinDark
+              ColorThemeType.MISTWAVE -> aydinRoyal
+              ColorThemeType.GLACIER -> aydinLight
+              else -> null
+          }
+
+          val aydinShapes = Shapes(
+              extraSmall = RoundedCornerShape(3.dp),
+              small = RoundedCornerShape(4.dp),
+              medium = RoundedCornerShape(6.dp),
+              large = RoundedCornerShape(6.dp),
+              extraLarge = RoundedCornerShape(8.dp)
+          )
+          KT
+          cat > /tmp/aydin.py <<'PY'
+          def edit(path, old, new):
+              full = 'ZalithLauncher/src/main/java/com/movtery/zalithlauncher/' + path
+              text = open(full, encoding='utf-8').read()
+              assert old in text, (path, old)
+              open(full, 'w', encoding='utf-8').write(text.replace(old, new, 1))
+
+          edit('ui/screens/content/home/HomeCards.kt', 'fun systemCards(): List<SystemCard> = buildList {\n',
+               'fun systemCards(): List<SystemCard> = buildList {\n        add(SystemCard(id = "aydin_hero") { AydinHero() })\n        add(SystemCard(id = "aydin_news") { AydinNews() })\n')
+          edit('ui/theme/Theme.kt', 'colorScheme = currentDisplayScheme,',
+               'colorScheme = aydinScheme(colorTheme) ?: currentDisplayScheme,\n            shapes = aydinShapes,')
+          edit('setting/LauncherSettings.kt', 'if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ColorThemeType.DYNAMIC\n        else ColorThemeType.EMBERMIRE',
+               'ColorThemeType.EMBERMIRE')
+          edit('setting/LauncherSettings.kt', 'enumSetting("launcherDarkMode", DarkMode.FollowSystem)', 'enumSetting("launcherDarkMode", DarkMode.Enable)')
+          PY
+          python3 /tmp/aydin.py
+
+      - name: Set up the Android NDK
+        run: |
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+          if [ -z "$ndk" ] || [ ! -f "$ndk/source.properties" ]; then
+            sdkmanager --install "ndk;27.0.12077973"
+            ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+
+      - name: Build the APK
+        run: |
+          chmod +x gradlew
+          ./gradlew ZalithLauncher:assembleRelease -Darch=arm64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AydinClient-Android
+          path: ZalithLauncher/build/outputs/apk/release/*.apk
+
+  modpack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build the Android optimization pack
+        run: |
+          cat > pack.py <<'PY'
+          import json, urllib.parse, urllib.request, zipfile
+
+          GAME = '1.21.11'
+          # Sodium and Iris are left out on purpose: Sodium refuses to start on Pojav-based launchers
+          MODS = ['fabric-api', 'lithium', 'ferrite-core', 'immediatelyfast', 'entityculling', 'modmenu', 'zoomify']
+
+          def get(url):
+              request = urllib.request.Request(url, headers={'User-Agent': 'AydinMC/AydinClient (web.aydinmc.xyz)'})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.load(response)
+
+          def newest(project):
+              query = urllib.parse.urlencode({'game_versions': json.dumps([GAME]), 'loaders': json.dumps(['fabric'])})
+              versions = get('https://api.modrinth.com/v2/project/' + project + '/version?' + query)
+              if not versions:
+                  raise SystemExit('No ' + GAME + ' Fabric version for ' + project)
+              releases = [v for v in versions if v['version_type'] == 'release']
+              return (releases or versions)[0]
+
+          queue, seen, files = list(MODS), set(), []
+          while queue:
+              version = newest(queue.pop(0))
+              if version['project_id'] in seen:
+                  continue
+              seen.add(version['project_id'])
+              file = next((f for f in version['files'] if f['primary']), version['files'][0])
+              files.append({'path': 'mods/' + file['filename'], 'hashes': file['hashes'],
+                            'downloads': [file['url']], 'fileSize': file['size']})
+              queue += [d['project_id'] for d in version['dependencies']
+                        if d['dependency_type'] == 'required' and d.get('project_id')]
+
+          loader = next(v['version'] for v in get('https://meta.fabricmc.net/v2/versions/loader') if v['stable'])
+          index = {'formatVersion': 1, 'game': 'minecraft', 'versionId': '1.0', 'name': 'AydinClient Android',
+                   'files': files, 'dependencies': {'minecraft': GAME, 'fabric-loader': loader}}
+          with zipfile.ZipFile('AydinClient-Android.mrpack', 'w') as pack:
+              pack.writestr('modrinth.index.json', json.dumps(index, indent=1))
+          print('\n'.join(f['path'] for f in files))
+          PY
+          python3 pack.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AydinClient-Android-mods
+          path: AydinClient-Android.mrpack

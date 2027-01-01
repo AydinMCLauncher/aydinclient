@@ -1,3 +1,7 @@
+# AydınLauncher
+
+AydınMC sunucusu için olan launcher'dır.
+
 # AydinLauncher (Android)
 
 AydinLauncher is an **unofficial modified version** of
@@ -5,18 +9,22 @@ AydinLauncher is an **unofficial modified version** of
 It is not affiliated with or endorsed by the Zalith Launcher developers.
 
 ## Changes from Zalith Launcher 2
-Modified by AydinMC, [month and year]:
+Modified by AydinMC, 2.01.2027:
 - Added pre-installed optimization mods
 - Added new themes
 - Changed the home page
 - Added a news feed from the AydinMC launcher
 
 ## Included mods
-- [Mod name](link), by [author], [license]
+- [Lithium](https://modrinth.com), by CaffeineMC (jellysquid3, 2No2Name), LGPL-3.0-only
+- [Mod Menu](https://modrinth.com), by Terraformers (Prospector), MIT
+- [FerriteCore](https://modrinth.com), by malte0811, MIT
+- [ImmediatelyFast](https://modrinth.com), by RaphiMC, LGPL-3.0-or-later
+- [Entity Culling](https://modrinth.com), by tr7zw, tr7zw Protective License
 
 ## Source code
 This repository contains the source code for the released APK.
-Based on Zalith Launcher 2 version [version or commit].
+Based on Zalith Launcher 2 version 2.9.3
 
 ## License
 Licensed under [GPL-3.0](LICENSE), with the additional terms of

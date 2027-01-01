@@ -56,17 +56,6 @@ jobs:
           edit(gradle, 'applicationIdSuffix = ".v2"', '')
           edit(gradle, 'signingConfig = signingConfigs.getByName("releaseBuild")', 'signingConfig = signingConfigs.getByName("debugBuild")')
 
-          # Required by the license: say clearly that this is a modified version
-          main = base + 'src/main/java/com/movtery/zalithlauncher/ui/screens/main/MainScreen.kt'
-          edit(main, '            TopBar(\n', '''            Text(
-                          text = "Unofficial Modified Version of Zalith Launcher 2",
-                          style = MaterialTheme.typography.labelSmall,
-                          textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                          modifier = Modifier.fillMaxWidth()
-                      )
-                      TopBar(
-          ''')
-
           res = base + 'src/main/res/'
           logo = Image.open('/tmp/logo.png').convert('RGBA')
           def square(size, inner, background=(0, 0, 0, 0)):
@@ -402,8 +391,6 @@ jobs:
               assert old in text, (path, old)
               open(full, 'w', encoding='utf-8').write(text.replace(old, new, 1))
 
-          edit('ui/screens/content/home/HomeCards.kt', 'fun systemCards(): List<SystemCard> = buildList {\n',
-               'fun systemCards(): List<SystemCard> = buildList {\n        add(SystemCard(id = "aydin_hero") { AydinHero() })\n        add(SystemCard(id = "aydin_news") { AydinNews() })\n')
           edit('ui/theme/Theme.kt', 'colorScheme = currentDisplayScheme,',
                'colorScheme = aydinScheme(colorTheme) ?: currentDisplayScheme,\n            shapes = aydinShapes,')
           edit('setting/LauncherSettings.kt', 'if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ColorThemeType.DYNAMIC\n        else ColorThemeType.EMBERMIRE',
@@ -411,6 +398,255 @@ jobs:
           edit('setting/LauncherSettings.kt', 'enumSetting("launcherDarkMode", DarkMode.FollowSystem)', 'enumSetting("launcherDarkMode", DarkMode.Enable)')
           PY
           python3 /tmp/aydin.py
+
+      - name: Add the AydinClient screens and ready-made pack
+        run: |
+          cat > ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/home/AydinPack.kt <<'KT'
+          package com.movtery.zalithlauncher.ui.screens.content.home
+
+          import android.net.Uri
+          import androidx.activity.ComponentActivity
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.lifecycle.ViewModelProvider
+          import com.movtery.zalithlauncher.viewmodel.ModpackImportViewModel
+          import java.io.File
+
+          @Composable
+          fun AydinPackCard() {
+              val context = LocalContext.current
+              OutlinedCard(modifier = Modifier.fillMaxWidth().padding(6.dp)) {
+                  Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                      Column(modifier = Modifier.weight(1f)) {
+                          Text("AydınClient Hazır Paket", fontWeight = FontWeight.Black)
+                          Text("Fabric 1.21.11 ve optimizasyon modları", style = MaterialTheme.typography.bodySmall)
+                      }
+                      Button(onClick = {
+                          val activity = context as? ComponentActivity ?: return@Button
+                          val file = File(context.cacheDir, "aydinclient-hazir-paket.mrpack")
+                          context.assets.open("aydin/hazir-paket.mrpack").use { input ->
+                              file.outputStream().use { input.copyTo(it) }
+                          }
+                          ViewModelProvider(activity)[ModpackImportViewModel::class.java].import(context, Uri.fromFile(file))
+                      }) { Text("Kur") }
+                  }
+              }
+          }
+          KT
+          cat > ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/AydinLauncherScreen.kt <<'KT'
+          package com.movtery.zalithlauncher.ui.screens.content
+
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.border
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.verticalScroll
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.res.painterResource
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.lifecycle.compose.collectAsStateWithLifecycle
+          import com.movtery.zalithlauncher.R
+          import com.movtery.zalithlauncher.game.account.AccountsManager
+          import com.movtery.zalithlauncher.game.version.installed.Version
+          import com.movtery.zalithlauncher.game.version.installed.VersionsManager
+          import com.movtery.zalithlauncher.ui.base.BaseScreen
+          import com.movtery.zalithlauncher.ui.guide.GuideKeys
+          import com.movtery.zalithlauncher.ui.screens.NestedNavKey
+          import com.movtery.zalithlauncher.ui.screens.NormalNavKey
+          import com.movtery.zalithlauncher.ui.screens.content.elements.PlayerFace
+          import com.movtery.zalithlauncher.ui.screens.content.home.AydinHero
+          import com.movtery.zalithlauncher.ui.screens.content.home.AydinNews
+          import com.movtery.zalithlauncher.ui.screens.content.home.AydinPackCard
+          import com.movtery.zalithlauncher.viewmodel.ScreenBackStackViewModel
+
+          @Composable
+          fun LauncherScreen(
+              backStackViewModel: ScreenBackStackViewModel,
+              navigateToVersions: (Version) -> Unit,
+              onLaunchGame: (Version?) -> Unit,
+              onQuickPlayServer: (Version?, String) -> Unit,
+              onOpenLink: (String) -> Unit,
+              startGuideOnce: (GuideKeys.Keys) -> Unit,
+          ) {
+              BaseScreen(screenKey = NormalNavKey.LauncherMain, currentKey = backStackViewModel.mainScreen.currentKey) { _ ->
+                  val account by AccountsManager.currentAccountFlow.collectAsStateWithLifecycle()
+                  val version by VersionsManager.currentVersion.collectAsStateWithLifecycle()
+                  val toAccounts: () -> Unit = {
+                      backStackViewModel.mainScreen.navigateTo(
+                          screenKey = NestedNavKey.AccountManager(FirstLoginMenu.NONE),
+                          useClassEquality = true
+                      )
+                  }
+                  Column(
+                      modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                      verticalArrangement = Arrangement.spacedBy(12.dp)
+                  ) {
+                      val current = account
+                      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                          OutlinedCard(modifier = Modifier.weight(1f).height(124.dp)) {
+                              Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                  if (current == null) {
+                                      Text("AydınClient", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                                      Button(onClick = toAccounts) { Text("Microsoft ile giriş yap") }
+                                  } else {
+                                      Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                          PlayerFace(account = current, avatarSize = 44.dp)
+                                          Text(current.username, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                                      }
+                                      OutlinedButton(onClick = toAccounts) { Text("Hesaplar") }
+                                  }
+                              }
+                          }
+                          OutlinedCard(modifier = Modifier.weight(1.4f).height(124.dp)) {
+                              Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                  Text("Son oynananlar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                                  val selected = version
+                                  Text(selected?.getVersionName() ?: "Henüz profil yok", maxLines = 1)
+                                  if (selected != null) {
+                                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                          Button(onClick = { onLaunchGame(selected) }) { Text("Oyna") }
+                                          OutlinedButton(onClick = { navigateToVersions(selected) }) { Text("Düzenle") }
+                                      }
+                                  }
+                              }
+                          }
+                      }
+                      AydinHero()
+                      AydinPackCard()
+                      AydinNews()
+                  }
+              }
+          }
+          KT
+          cat > ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/main/AydinShell.kt <<'KT'
+          package com.movtery.zalithlauncher.ui.screens.main
+
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.border
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.verticalScroll
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.res.painterResource
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+          import androidx.compose.foundation.Image
+          import androidx.compose.ui.graphics.Color
+          import com.movtery.zalithlauncher.R
+          import com.movtery.zalithlauncher.ui.screens.NestedNavKey
+          import com.movtery.zalithlauncher.ui.screens.NormalNavKey
+          import com.movtery.zalithlauncher.ui.screens.TitledNavKey
+
+          @Composable
+          fun <E : TitledNavKey> AydinSidebar(
+              mainScreenKey: E?,
+              inLauncherScreen: Boolean,
+              taskRunning: Boolean,
+              isTasksExpanded: Boolean,
+              modifier: Modifier = Modifier,
+              contentColor: Color,
+              onScreenBack: () -> Unit,
+              toMainScreen: () -> Unit,
+              toSettingsScreen: () -> Unit,
+              toDownloadScreen: () -> Unit,
+              toMultiplayerScreen: () -> Unit,
+              openFileManager: () -> Unit,
+              changeExpandedState: () -> Unit,
+          ) {
+              val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+              Surface(color = MaterialTheme.colorScheme.surfaceContainer, contentColor = contentColor) {
+                  Column(
+                      modifier = Modifier.width(156.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(10.dp),
+                      verticalArrangement = Arrangement.spacedBy(4.dp)
+                  ) {
+                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                          Image(painterResource(R.drawable.img_launcher), contentDescription = null, modifier = Modifier.size(34.dp))
+                          Text("AydınClient", fontWeight = FontWeight.Black)
+                      }
+                      Spacer(Modifier.height(6.dp))
+                      if (!inLauncherScreen) NavItem("‹ Geri", false) { back?.onBackPressed() ?: onScreenBack() }
+                      NavItem("Ana Sayfa", inLauncherScreen, toMainScreen)
+                      NavItem("Profiller", mainScreenKey is NormalNavKey.VersionsManager) {
+                          toMainScreen()
+                          profilesRequest?.invoke()
+                      }
+                      NavItem("İndir", mainScreenKey is NestedNavKey.Download, toDownloadScreen)
+                      NavItem("Çok oyunculu", mainScreenKey is NormalNavKey.Multiplayer, toMultiplayerScreen)
+                      NavItem("Dosyalar", false, openFileManager)
+                      NavItem("Ayarlar", mainScreenKey is NestedNavKey.Settings, toSettingsScreen)
+                      if (taskRunning || isTasksExpanded) NavItem("Görevler", isTasksExpanded, changeExpandedState)
+                      Text(
+                          "Resmi olmayan sürüm\nUnofficial Modified Version of Zalith Launcher 2",
+                          style = MaterialTheme.typography.labelSmall,
+                          modifier = Modifier.padding(top = 8.dp)
+                      )
+                  }
+              }
+          }
+
+          /** MainScreen bunu sürüm listesini açmak için doldurur. */
+          var profilesRequest: (() -> Unit)? = null
+
+          @Composable
+          private fun NavItem(text: String, selected: Boolean, onClick: () -> Unit) {
+              val colors = MaterialTheme.colorScheme
+              var box = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+              if (selected) box = box.background(colors.surfaceContainerHigh).border(1.dp, colors.primary, MaterialTheme.shapes.small)
+              Text(
+                  text,
+                  fontWeight = FontWeight.Bold,
+                  color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                  modifier = box.clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp)
+              )
+          }
+          KT
+          cat > /tmp/gui.py <<'PY'
+          def edit(path, old, new):
+              full = 'ZalithLauncher/src/main/java/com/movtery/zalithlauncher/' + path
+              text = open(full, encoding='utf-8').read()
+              assert old in text, (path, old)
+              open(full, 'w', encoding='utf-8').write(text.replace(old, new, 1))
+
+          main = 'ui/screens/main/MainScreen.kt'
+          edit(main, 'Column(\n            modifier = Modifier\n                .fillMaxSize()\n        ) {\n            TopBar(',
+               'profilesRequest = {\n            screenBackStackModel.mainScreen.removeAndNavigateTo(\n                remove = NestedNavKey.VersionSettings::class,\n                screenKey = NormalNavKey.VersionsManager\n            )\n        }\n        Row(\n            modifier = Modifier\n                .fillMaxSize()\n        ) {\n            AydinSidebar(')
+          edit(main, '.fillMaxWidth()\n                    .weight(1f)', '.fillMaxHeight()\n                    .weight(1f)')
+          edit('ui/screens/content/LauncherScreen.kt', 'fun LauncherScreen(', 'private fun ZalithLauncherScreen(')
+          imp = 'import com.movtery.zalithlauncher.ui.screens.content.home.AydinPackCard\n'
+          addons = 'ui/screens/content/download/game/DownloadGameWithAddonScreen.kt'
+          edit(addons, 'import ', imp + 'import ')
+          edit(addons, '                AnimatedItem { ctx ->\n                    OptiFineList(',
+               '                AnimatedItem { _ ->\n                    if (key.gameVersion == "1.21.11") AydinPackCard()\n                }\n\n                AnimatedItem { ctx ->\n                    OptiFineList(')
+          versions = 'ui/screens/content/download/game/SelectGameVersionScreen.kt'
+          edit(versions, 'import ', imp + 'import ')
+          edit(versions, '.animated(ctx)\n    ) {\n        PullToRefreshLayout(', '.animated(ctx)\n    ) {\n        AydinPackCard()\n        PullToRefreshLayout(')
+          edit('setting/LauncherSettings.kt', 'enumSetting("launcherLanguage", AppLanguage.FOLLOW_SYSTEM)', 'enumSetting("launcherLanguage", AppLanguage.TURKISH)')
+
+          import os, zipfile
+          os.makedirs('ZalithLauncher/src/main/assets/aydin', exist_ok=True)
+          with zipfile.ZipFile('ZalithLauncher/src/main/assets/aydin/hazir-paket.mrpack', 'w') as z:
+              z.writestr('modrinth.index.json', r'''{"formatVersion": 1, "game": "minecraft", "versionId": "1.0", "name": "AydınClient Hazır Paket", "files": [{"path": "mods/fabric-api-0.141.7+1.21.11.jar", "hashes": {"sha1": "e5805026aba354802b6117cc69ec483650909a73", "sha512": "23758d496268e905b228311dd61fe1c5409323f5ae703d618bce47f50553d1bd882aec218a831079ebf98702646a5f1e12a2c50746a6a1e04c0ddccd8f267487"}, "downloads": ["https://cdn.modrinth.com/data/P7dR8mSH/versions/aBAd8A8F/fabric-api-0.141.7%2B1.21.11.jar"], "fileSize": 2426111}, {"path": "mods/lithium-fabric-0.21.4+mc1.21.11.jar", "hashes": {"sha512": "f14a5c3d2fad786347ca25083f902139694f618b7c103947f2fd067a7c5ee88a63e1ef8926f7d693ea79ed7d00f57317bae77ef9c2d630bf5ed01ac97a752b94", "sha1": "203bdcb26e97b3217b045e1182651a7d7b6462ec"}, "downloads": ["https://cdn.modrinth.com/data/gvQqBUqZ/versions/Ow7wA0kG/lithium-fabric-0.21.4%2Bmc1.21.11.jar"], "fileSize": 900462}, {"path": "mods/ferritecore-8.2.0-fabric.jar", "hashes": {"sha1": "c2e2f5e008f5bc9f401dfad8ca94909917006b65", "sha512": "3210926a82eb32efd9bcebabe2f6c053daf5c4337eebc6d5bacba96d283510afbde646e7e195751de795ec70a2ea44fef77cb54bf22c8e57bb832d6217418869"}, "downloads": ["https://cdn.modrinth.com/data/uXXizFIs/versions/Ii0gP3D8/ferritecore-8.2.0-fabric.jar"], "fileSize": 80138}, {"path": "mods/ImmediatelyFast-Fabric-1.14.5+1.21.11.jar", "hashes": {"sha512": "7fb7c978fc8323c85c65478ff97fc08bbe0b9e5db7333297dbbfd3d9a2347aca76ac575728ab1f6876964f1a7d08ac7de0d2309fab0127849c2a5e236e46c02c", "sha1": "1c5127e6096abc35e7b0aaac2204735e9d2368f1"}, "downloads": ["https://cdn.modrinth.com/data/5ZwdcRci/versions/cXgZrUSN/ImmediatelyFast-Fabric-1.14.5%2B1.21.11.jar"], "fileSize": 310965}, {"path": "mods/entityculling-fabric-1.12.3-mc1.21.11.jar", "hashes": {"sha1": "05bc7ea2e52c1481228027a7fbea527e2d3ffecb", "sha512": "9a69ae25c533997be328954819393c58ec33682f9d3d0eae5fe006753542e1708e8146298a800170a27c128444d434479e5d97963be66fee30131ed47e04dbdf"}, "downloads": ["https://cdn.modrinth.com/data/NNAgCjsB/versions/TEVSrwME/entityculling-fabric-1.12.3-mc1.21.11.jar"], "fileSize": 1546562}, {"path": "mods/modmenu-17.0.1.jar", "hashes": {"sha1": "d5612d70bda58e0179b177ca9990e57471e67d19", "sha512": "cb68cc39c8da66d05a1d2054a0e7b62144881e0cdb5fd681bc4f337b1313fafac394246f4e0aa0c4b6343db9e9750250a00c1bb72689b762da685ce1ccfee51f"}, "downloads": ["https://cdn.modrinth.com/data/mOgUt4GM/versions/cLkYaVuL/modmenu-17.0.1.jar"], "fileSize": 960882}, {"path": "mods/zoomify-2.15.2+1.21.11.jar", "hashes": {"sha1": "e1f738a9026e9f087d96861935f994b010b8131a", "sha512": "de9d6097445175f6ef3e93475136fd67d29fc14fd26a6f19e63714efa6cf0961af5d270a95b65c4099a38517c3f91815fe4a1aa21b0acd84230398be2a6e3e24"}, "downloads": ["https://cdn.modrinth.com/data/w7ThoJFB/versions/gI5KZI8V/zoomify-2.15.2%2B1.21.11.jar"], "fileSize": 873443}, {"path": "mods/placeholder-api-2.8.2+1.21.10.jar", "hashes": {"sha512": "507ab10b7938dcd14d33121b8462649bdbe575cef248e917dfdf7566078ab5d0195ca1add95eae4863de3f652eb56db0a8669a67d5b5344e094d086f9dab5a08", "sha1": "bbdc920ecff993148cd6e81a208536132245ce40"}, "downloads": ["https://cdn.modrinth.com/data/eXts2L7r/versions/qxjzQ9xY/placeholder-api-2.8.2%2B1.21.10.jar"], "fileSize": 268662}, {"path": "mods/fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar", "hashes": {"sha512": "abba59557a24f1a8d01d5d34106bea4ab3af5e20a3329ca09ec838247105eacdcadf8c6bbf8c94a7849623df6b28efab17dd6fbe3729a57c83af982db6e9aac7", "sha1": "0f6486d270a42d8004139b593fee2367756a3b2b"}, "downloads": ["https://cdn.modrinth.com/data/Ha28R6CL/versions/5gm6MHc3/fabric-language-kotlin-1.14.4%2Bkotlin.2.5.0.jar"], "fileSize": 8344584}, {"path": "mods/yet_another_config_lib_v3-3.8.2+1.21.11-fabric.jar", "hashes": {"sha512": "392db7d471030cca27483ecf58c626a14cd73d71a18afe6d4173c6b030948b8a925b36e708d4cc2c897dfa3f20a7f23b999fc18aa6d36c156da29037601153ac", "sha1": "f99cda70903f16dd6927a276150b2762b4d5ab66"}, "downloads": ["https://cdn.modrinth.com/data/1eAoo2KR/versions/pHWDw3Vc/yet_another_config_lib_v3-3.8.2%2B1.21.11-fabric.jar"], "fileSize": 1126948}], "dependencies": {"minecraft": "1.21.11", "fabric-loader": "0.20.1"}}''')
+          PY
+          python3 /tmp/gui.py
 
       - name: Set up the Android NDK
         run: |
@@ -430,54 +666,3 @@ jobs:
         with:
           name: AydinClient-Android
           path: ZalithLauncher/build/outputs/apk/release/*.apk
-
-  modpack:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Build the Android optimization pack
-        run: |
-          cat > pack.py <<'PY'
-          import json, urllib.parse, urllib.request, zipfile
-
-          GAME = '1.21.11'
-          # Sodium and Iris are left out on purpose: Sodium refuses to start on Pojav-based launchers
-          MODS = ['fabric-api', 'lithium', 'ferrite-core', 'immediatelyfast', 'entityculling', 'modmenu', 'zoomify']
-
-          def get(url):
-              request = urllib.request.Request(url, headers={'User-Agent': 'AydinMC/AydinClient (web.aydinmc.xyz)'})
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  return json.load(response)
-
-          def newest(project):
-              query = urllib.parse.urlencode({'game_versions': json.dumps([GAME]), 'loaders': json.dumps(['fabric'])})
-              versions = get('https://api.modrinth.com/v2/project/' + project + '/version?' + query)
-              if not versions:
-                  raise SystemExit('No ' + GAME + ' Fabric version for ' + project)
-              releases = [v for v in versions if v['version_type'] == 'release']
-              return (releases or versions)[0]
-
-          queue, seen, files = list(MODS), set(), []
-          while queue:
-              version = newest(queue.pop(0))
-              if version['project_id'] in seen:
-                  continue
-              seen.add(version['project_id'])
-              file = next((f for f in version['files'] if f['primary']), version['files'][0])
-              files.append({'path': 'mods/' + file['filename'], 'hashes': file['hashes'],
-                            'downloads': [file['url']], 'fileSize': file['size']})
-              queue += [d['project_id'] for d in version['dependencies']
-                        if d['dependency_type'] == 'required' and d.get('project_id')]
-
-          loader = next(v['version'] for v in get('https://meta.fabricmc.net/v2/versions/loader') if v['stable'])
-          index = {'formatVersion': 1, 'game': 'minecraft', 'versionId': '1.0', 'name': 'AydinClient Android',
-                   'files': files, 'dependencies': {'minecraft': GAME, 'fabric-loader': loader}}
-          with zipfile.ZipFile('AydinClient-Android.mrpack', 'w') as pack:
-              pack.writestr('modrinth.index.json', json.dumps(index, indent=1))
-          print('\n'.join(f['path'] for f in files))
-          PY
-          python3 pack.py
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: AydinClient-Android-mods
-          path: AydinClient-Android.mrpack
